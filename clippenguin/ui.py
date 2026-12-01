@@ -22,6 +22,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 from . import APP_NAME, AUTHOR, INSTAGRAM_URL, WEBSITE_URL
+from .auto_paste import AutoPaster
 from .clipboard_monitor import ClipboardMonitor
 from .data import EMOJI_CATEGORIES, KAOMOJI_CATEGORIES, SYMBOL_CATEGORIES
 from .storage import ClipItem, Storage
@@ -50,11 +51,13 @@ class ClipPenguinWindow(Gtk.ApplicationWindow):
         application: Adw.Application,
         storage: Storage,
         monitor: ClipboardMonitor,
+        auto_paster: Optional[AutoPaster] = None,
         daemon_mode: bool = False,
     ) -> None:
         super().__init__(application=application, title=f"{APP_NAME} by {AUTHOR}")
         self.storage = storage
         self.monitor = monitor
+        self.auto_paster = auto_paster
         self.daemon_mode = daemon_mode
 
         self.set_default_size(380, 500)
@@ -555,7 +558,7 @@ class ClipPenguinWindow(Gtk.ApplicationWindow):
             btn.connect("clicked", _wrapped)
             box.append(btn)
 
-        add_item("📋  Copy", lambda: self._on_copy_clip(item))
+        add_item("📋  Copy only", lambda: self._on_copy_clip(item, auto_paste=False))
         add_item(
             "📌  Unpin" if item.is_pinned else "📌  Save / Pin",
             lambda: self._on_toggle_pin(item),
@@ -568,9 +571,26 @@ class ClipPenguinWindow(Gtk.ApplicationWindow):
         pop.set_child(box)
         return pop
 
-    def _on_copy_clip(self, item: ClipItem) -> None:
+    def _trigger_auto_paste(self, fallback_msg: str) -> None:
+        """Hide window to restore focus to the previous app, then send Ctrl+V."""
+        if self.auto_paster is not None and self.auto_paster.is_available():
+            self.set_visible(False)
+
+            def _do_paste() -> bool:
+                assert self.auto_paster is not None
+                self.auto_paster.paste()
+                return False
+
+            GLib.timeout_add(130, _do_paste)
+        else:
+            self.show_toast(fallback_msg)
+
+    def _on_copy_clip(self, item: ClipItem, auto_paste: bool = True) -> None:
         if self.monitor.copy_clip(item):
-            self.show_toast("Copied! Press Ctrl+V to paste")
+            if auto_paste:
+                self._trigger_auto_paste("Copied! Run sudo ./setup_autopaste.sh for auto-paste")
+            else:
+                self.show_toast("Copied to clipboard!")
         else:
             self.show_toast("Could not copy item")
 
@@ -745,7 +765,7 @@ class ClipPenguinWindow(Gtk.ApplicationWindow):
     def _on_pick_emoji(self, emoji: str) -> None:
         self.storage.record_emoji(emoji)
         self.monitor.copy_text(emoji, record=False)
-        self.show_toast(f"Copied {emoji}")
+        self._trigger_auto_paste(f"Copied {emoji}")
 
     # ── Kaomoji Page ──────────────────────────────────────────────────────
 
@@ -912,7 +932,7 @@ class ClipPenguinWindow(Gtk.ApplicationWindow):
 
     def _copy_symbol(self, text: str) -> None:
         self.monitor.copy_text(text, record=False)
-        self.show_toast(f"Copied {text}")
+        self._trigger_auto_paste(f"Copied {text}")
 
     # ── Helpers ───────────────────────────────────────────────────────────
 

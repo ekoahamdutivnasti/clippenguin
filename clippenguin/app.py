@@ -23,6 +23,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib
 
 from . import APP_ID
+from .auto_paste import AutoPaster
 from .clipboard_monitor import ClipboardMonitor
 from .storage import Storage
 from .ui import ClipPenguinWindow
@@ -38,6 +39,7 @@ class ClipPenguinApp(Adw.Application):
         )
         self.storage: Optional[Storage] = None
         self.monitor: Optional[ClipboardMonitor] = None
+        self.auto_paster: Optional[AutoPaster] = None
         self.window: Optional[ClipPenguinWindow] = None
         self._watcher_proc: Optional[subprocess.Popen] = None
         self._watcher_watch_id: Optional[int] = None
@@ -73,6 +75,7 @@ class ClipPenguinApp(Adw.Application):
         from gi.repository import Gtk
         Gtk.Window.set_default_icon_name(APP_ID)
         self.storage = Storage()
+        self.auto_paster = AutoPaster()
         self.monitor = ClipboardMonitor(
             self.storage,
             on_change=self._on_clipboard_updated,
@@ -151,6 +154,7 @@ class ClipPenguinApp(Adw.Application):
                 application=self,
                 storage=self.storage,
                 monitor=self.monitor,
+                auto_paster=self.auto_paster,
                 daemon_mode=self._daemon_mode,
             )
         return self.window
@@ -189,6 +193,8 @@ class ClipPenguinApp(Adw.Application):
 
     def do_shutdown(self) -> None:
         self._stop_watcher()
+        if self.auto_paster is not None:
+            self.auto_paster.close()
         if self.monitor is not None:
             self.monitor.stop()
         if self.storage is not None:

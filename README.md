@@ -34,6 +34,9 @@ python3 main.py
 chmod +x install.sh
 ./install.sh
 
+# Enable Windows-like 1-click direct auto-paste (Wayland & X11)
+sudo ./setup_autopaste.sh
+
 # Then launch or toggle from anywhere
 clippenguin --toggle
 ```
